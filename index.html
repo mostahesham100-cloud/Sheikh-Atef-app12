@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>فريق الشيخ عاطف - متابعة الطلاب</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
+<style>body{font-family:'Cairo',sans-serif;background:#f1f5f9}</style>
+</head>
+<body class="text-slate-800 pb-10">
+<div id="toast" class="hidden"></div>
+
+<div id="login" class="fixed inset-0 bg-slate-900 z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-xs space-y-3 text-center">
+    <h1 class="font-extrabold text-amber-700">فريق الشيخ عاطف للعلوم الشرعية</h1>
+    <input id="pwIn" type="password" placeholder="كلمة السر" class="w-full border rounded-xl px-3 py-2 text-center">
+    <button onclick="doLogin()" class="w-full bg-slate-900 text-white font-bold rounded-xl py-2">دخول</button>
+  </div>
+</div>
+
+<header class="bg-slate-900 text-white sticky top-0 z-40 shadow">
+  <div class="max-w-6xl mx-auto px-3 py-3 space-y-2">
+    <div class="flex items-center justify-between">
+      <h1 class="font-extrabold text-amber-400">فريق الشيخ عاطف للعلوم الشرعية</h1>
+      <span id="st" class="text-xs text-slate-300"></span>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+      <input id="date" type="date" onchange="render()" class="text-slate-900 rounded-lg px-2 py-1.5">
+      <select id="sess" onchange="render()" class="text-slate-900 rounded-lg px-2 py-1.5"></select>
+      <button onclick="openScan()" class="bg-emerald-600 rounded-lg px-3 py-1.5">📷 مسح الحضور</button>
+      <button onclick="sync('sync')" class="bg-blue-600 rounded-lg px-3 py-1.5">🔄 جلب طلاب جدد من الفورم</button>
+      <button onclick="openQ('A')" class="bg-green-600 rounded-lg px-3 py-1.5">💬 إرسال الحضور والواجب</button>
+      <button onclick="openQ('B')" class="bg-amber-600 rounded-lg px-3 py-1.5">💬 إرسال الدرجات</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-3 py-4 space-y-3">
+  <div class="grid grid-cols-3 gap-2 text-center text-sm font-bold">
+    <div class="bg-white rounded-xl p-3">الطلاب<div id="n1" class="text-xl text-slate-900"></div></div>
+    <div class="bg-white rounded-xl p-3">حاضر / متأخر<div id="n2" class="text-xl text-emerald-700"></div></div>
+    <div class="bg-white rounded-xl p-3">غائب<div id="n3" class="text-xl text-rose-700"></div></div>
+  </div>
+  <div class="flex gap-2">
+    <input id="q" oninput="render()" placeholder="🔍 بحث بالاسم أو الكود" class="flex-1 border rounded-xl px-3 py-2 bg-white text-sm">
+    <input id="mx" value="20" title="الدرجة النهائية" class="w-16 border rounded-xl px-2 text-center bg-white text-sm">
+  </div>
+  <div class="bg-white rounded-2xl shadow-sm overflow-x-auto">
+    <table class="w-full text-right min-w-[720px] text-sm">
+      <thead class="bg-slate-100 text-xs"><tr><th class="p-3">الكود</th><th>الطالب</th><th>الحضور</th><th>الواجب</th><th>الدرجة</th><th>QR</th></tr></thead>
+      <tbody id="tb" class="divide-y"></tbody>
+    </table>
+  </div>
+</main>
+
+<div id="m" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 text-center" id="mc"></div>
+</div>
+
+<script>
+const API='https://script.google.com/macros/s/AKfycbyNxUFsJ0zn1V5bumkl-qDj06AJndGjYu09ZIHbW4rRAGl1qJLBo2DlnZBozi6Bja57Kw/exec';
+const CENTER='IMA', HW=['اتعمل كامل','غير مكتمل','لم يتم'], LATE_MIN=40;
+const L=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+let D=L('d')||{students:[],schedule:[],records:[]}, Q=L('q')||[], pw=localStorage.getItem('pw')||'', busy=false, qs=null, scanner=null, lastScan=['',0];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const persist=()=>{localStorage.setItem('d',JSON.stringify(D));localStorage.setItem('q',JSON.stringify(Q))};
+const nowT=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const mins=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
+const sc=()=>D.schedule[$('sess').value]||null;
+
+function toast(m,e){const t=$('toast');t.textContent=m;t.className='fixed top-3 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl text-white text-sm font-bold '+(e?'bg-rose-600':'bg-emerald-600');setTimeout(()=>t.className='hidden',3000)}
+
+async function sync(action){
+  if(busy||!pw)return; busy=true;
+  const sent=Q.length;
+  try{
+    const r=await fetch(API,{method:'POST',body:JSON.stringify({pw,action:action||(Q.length?'save':'load'),ops:Q.slice()})});
+    const j=await r.json();
+    if(!j.ok){if(j.error==='auth'){localStorage.removeItem('pw');pw='';$('login').classList.remove('hidden');toast('كلمة السر غير صحيحة',1)}else toast('خطأ في الخادم',1);return}
+    Q=Q.slice(sent); D={students:j.students,schedule:j.schedule,records:j.records};
+    persist(); $('st').textContent='متصل ✓ '+j.user; if(action==='sync')toast('تم جلب الطلاب الجدد'); render();
+  }catch(e){$('st').textContent='غير متصل — '+Q.length+' تسجيل محفوظ على الجهاز'}
+  finally{busy=false}
+}
+function doLogin(){pw=$('pwIn').value.trim();if(!pw)return;localStorage.setItem('pw',pw);$('login').classList.add('hidden');sync('load')}
+
+function rec(s){const k=$('date').value+'|'+(sc()||{}).group+'|'+s.code;return D.records.find(r=>r.key===k)}
+function setRec(s,f){
+  const c=sc(); if(!c)return toast('اختر الحصة أولاً',1);
+  const date=$('date').value,key=date+'|'+c.group+'|'+s.code;
+  let r=D.records.find(x=>x.key===key);
+  if(!r){r={key,date,session:c.group,code:s.code,name:s.name};D.records.push(r)}
+  Object.assign(r,f); Q.push({key,f:{date,session:c.group,code:s.code,name:s.name,...f}});
+  persist(); render(); sync();
+}
+const byCode=c=>D.students.find(s=>String(s.code)===String(c).trim());
+
+function mark(code,viaScan){
+  const s=byCode(code); if(!s)return toast('مفيش طالب بالكود '+code,1);
+  const r=rec(s);
+  if(viaScan&&r&&(r.status==='حاضر'||r.status==='متأخر'))return toast('اتسجل قبل كده: '+s.name+' ('+r.time+')',1);
+  const c=sc(), t=nowT();
+  const late=c&&$('date').value===today()&&mins(t)>mins(c.time)+LATE_MIN;
+  setRec(s,{status:late?'متأخر':'حاضر',time:t,sentA:''});
+  toast((late?'متأخر: ':'حاضر: ')+s.name+' ('+t+')');
+}
+
+function render(){
+  const sel=$('sess');
+  if(sel.options.length!==D.schedule.length){sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${esc(c.time)}</option>`).join('')}
+  if(!$('date').value)$('date').value=today();
+  const c=sc(), q=$('q').value.trim().toLowerCase();
+  const list=D.students.filter(s=>c&&s.grade===c.grade&&(!q||s.name.toLowerCase().includes(q)||String(s.code).includes(q)));
+  let p=0,a=0;
+  $('tb').innerHTML=list.map(s=>{
+    const r=rec(s)||{}; if(r.status==='حاضر'||r.status==='متأخر')p++; if(r.status==='غائب')a++;
+    const b=(st,cl)=>`<button onclick="setRec(byCode('${s.code}'),{status:'${st}',time:'${st==='غائب'?'':nowT()}',sentA:''})" class="px-2 py-1 rounded-lg text-xs font-bold ${r.status===st?cl+' text-white':'bg-slate-100'}">${st}</button>`;
+    return `<tr><td class="p-3 font-extrabold">${s.code}</td>
+    <td><div class="font-bold">${esc(s.name)}</div><div class="text-xs text-slate-500">${esc(s.group)}</div></td>
+    <td><div class="flex gap-1">${b('حاضر','bg-emerald-600')}${b('متأخر','bg-orange-500')}${b('غائب','bg-rose-600')}</div>
+      <div class="text-xs text-slate-500 mt-1">${esc(r.time||'')} ${r.sentA?'✓ اتبعت':''}</div></td>
+    <td><select onchange="setRec(byCode('${s.code}'),{hw:this.value,sentA:''})" class="border rounded-lg px-1 py-1 text-xs"><option value="">—</option>${HW.map(h=>`<option ${r.hw===h?'selected':''}>${h}</option>`).join('')}</select></td>
+    <td><input value="${esc(r.score||'')}" onchange="setRec(byCode('${s.code}'),{score:this.value,max:$('mx').value,sentB:''})" class="border rounded-lg px-1 py-1 w-14 text-center text-xs"> <span class="text-xs">/${esc(r.max||$('mx').value)}</span> ${r.sentB?'✓':''}</td>
+    <td><button onclick="showQR('${s.code}')" class="px-2 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700">QR</button></td></tr>`}).join('')||'<tr><td colspan="6" class="p-6 text-center text-slate-500">مفيش طلاب. اضغط "جلب طلاب جدد من الفورم".</td></tr>';
+  $('n1').textContent=list.length;$('n2').textContent=p;$('n3').textContent=a;
+}
+
+/* ---- نوافذ ---- */
+function modal(h){$('mc').innerHTML=h;$('m').classList.remove('hidden');$('m').classList.add('flex')}
+function closeM(){stopScan();$('m').classList.add('hidden');$('m').classList.remove('flex')}
+function showQR(code){
+  const s=byCode(code);
+  modal(`<p class="text-xs font-extrabold text-amber-700">فريق الشيخ عاطف للعلوم الشرعية</p><p class="font-extrabold">${esc(s.name)}</p><p class="text-xs">${esc(s.grade)}</p><div id="qr" class="flex justify-center"></div><p class="text-2xl font-black tracking-widest">${s.code}</p><button onclick="closeM()" class="bg-slate-200 rounded-xl px-5 py-2 font-bold text-sm">إغلاق</button>`);
+  new QRCode($('qr'),{text:String(s.code),width:180,height:180});
+}
+function openScan(){
+  if(!sc())return toast('اختر الحصة أولاً',1);
+  modal(`<h3 class="font-extrabold">📷 مسح الحضور</h3><div id="rd" class="rounded-xl overflow-hidden bg-black min-h-[220px]"></div>
+  <div class="flex gap-2"><input id="mc2" placeholder="أو اكتب الكود" class="flex-1 border rounded-xl px-3 py-2 text-sm"><button onclick="mark($('mc2').value);$('mc2').value=''" class="bg-slate-900 text-white rounded-xl px-4 text-sm font-bold">حاضر</button></div>
+  <button onclick="closeM()" class="bg-slate-200 rounded-xl px-5 py-2 font-bold text-sm">إغلاق</button>`);
+  scanner=new Html5Qrcode('rd');
+  scanner.start({facingMode:'environment'},{fps:10,qrbox:220},t=>{const n=Date.now();if(t===lastScan[0]&&n-lastScan[1]<3000)return;lastScan=[t,n];mark(t,true)},()=>{}).catch(()=>toast('الكاميرا مش شغالة، اكتب الكود يدوياً',1));
+}
+function stopScan(){if(scanner){try{scanner.isScanning&&scanner.stop().catch(()=>{})}catch(e){}scanner=null}}
+
+/* ---- طابور الإرسال ---- */
+const ph=p=>{let c=String(p||'').replace(/\D/g,'');if(c.startsWith('0020'))c=c.slice(4);else if(c.startsWith('20'))c=c.slice(2);if(c.startsWith('0'))c=c.slice(1);return '20'+c};
+const head=s=>`مع حضرتك فريق الشيخ عاطف للعلوم الشرعية\nولي أمر الطالب/ة: ${s.name} (كود: ${s.code})\nالصف الدراسي: ${s.grade} - ${CENTER}\nتقرير متابعة الأسبوع:`;
+function msg(t,s){
+  const r=rec(s)||{};
+  if(t==='A')return head(s)+`\n• الحضور: ${r.status==='غائب'?'غائب':r.status+' ('+r.time+')'}\n• الواجب: ${r.hw||'—'}\nستصلكم درجة الامتحان قريباً إن شاء الله بالتوفيق.`;
+  return head(s)+`\nدرجة الامتحان: ${r.score}/${r.max||$('mx').value}`;
+}
+function openQ(t){
+  const c=sc(); if(!c)return toast('اختر الحصة أولاً',1);
+  const list=D.students.filter(s=>{if(s.grade!==c.grade)return false;const r=rec(s);return r&&(t==='A'?(r.status&&!r.sentA):(r.score&&!r.sentB))});
+  if(!list.length)return toast('مفيش رسائل جاهزة للإرسال',1);
+  qs={t,list,i:0}; showQ();
+}
+function showQ(){
+  if(qs.i>=qs.list.length){closeM();return toast('خلصت كل الرسائل ✓')}
+  const s=qs.list[qs.i];
+  modal(`<p class="text-xs font-bold text-slate-500">${qs.i+1} من ${qs.list.length}</p><p class="font-extrabold">${esc(s.name)} (${s.code})</p>
+  <pre class="text-right text-xs bg-slate-50 border rounded-xl p-3 whitespace-pre-wrap font-[Cairo]">${esc(msg(qs.t,s))}</pre>
+  <button onclick="sendQ()" class="w-full bg-green-600 text-white font-bold rounded-xl py-3">إرسال واتساب والانتقال للتالي</button>
+  <div class="flex gap-2"><button onclick="qs.i++;showQ()" class="flex-1 bg-slate-200 rounded-xl py-2 text-sm font-bold">تخطي</button><button onclick="qs.i=Math.max(0,qs.i-1);showQ()" class="flex-1 bg-slate-200 rounded-xl py-2 text-sm font-bold">رجوع</button><button onclick="closeM()" class="flex-1 bg-slate-200 rounded-xl py-2 text-sm font-bold">إنهاء</button></div>`);
+}
+function sendQ(){
+  const s=qs.list[qs.i];
+  window.open('https://wa.me/'+ph(s.parentPhone)+'?text='+encodeURIComponent(msg(qs.t,s)),'_blank');
+  setRec(s,{[qs.t==='A'?'sentA':'sentB']:'1'}); qs.i++; showQ();
+}
+
+/* ---- تشغيل ---- */
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if(pw)$('login').classList.add('hidden');
+render(); sync();
+setInterval(()=>sync(),30000); addEventListener('online',()=>sync());
+</script>
+</body>
+</html>
