@@ -65,6 +65,7 @@ let D=L('d')||{students:[],schedule:[],records:[]}, Q=L('q')||[], pw=localStorag
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const persist=()=>{localStorage.setItem('d',JSON.stringify(D));localStorage.setItem('q',JSON.stringify(Q))};
+const t12=t=>{if(!t)return '';const [h,m]=String(t).split(':').map(Number);return ((h%12)||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'ص':'م')};
 const cairo=()=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
 const nowT=()=>{const p=cairo();return p.hour+':'+p.minute};
 const today=()=>{const p=cairo();return p.year+'-'+p.month+'-'+p.day};
@@ -74,11 +75,11 @@ const sc=()=>D.schedule[$('sess').value]||null;
 
 function toast(m,e){const t=$('toast');t.textContent=m;t.className='fixed top-3 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl text-white text-sm font-bold '+(e?'bg-rose-600':'bg-emerald-600');setTimeout(()=>t.className='hidden',3000)}
 
-async function sync(action){
+async function sync(action,extra){
   if(busy||!pw)return; busy=true;
   const sent=Q.length;
   try{
-    const r=await fetch(API,{method:'POST',body:JSON.stringify({pw,action:action||(Q.length?'save':'load'),ops:Q.slice()})});
+    const r=await fetch(API,{method:'POST',body:JSON.stringify({pw,action:action||(Q.length?'save':'load'),ops:Q.slice(),...(extra||{})})});
     const j=await r.json();
     if(!j.ok){if(j.error==='auth'){localStorage.removeItem('pw');pw='';$('login').classList.remove('hidden');toast('كلمة السر غير صحيحة',1)}else toast('خطأ في الخادم',1);return}
     Q=Q.slice(sent); D={students:j.students,schedule:j.schedule,records:j.records};
@@ -104,17 +105,17 @@ const byCode=c=>D.students.find(s=>String(s.code)===String(c).trim());
 function mark(code,viaScan){
   const s=byCode(code); if(!s)return toast('مفيش طالب بالكود '+code,1);
   const r=rec(s);
-  if(viaScan&&r&&(r.status==='حاضر'||r.status==='متأخر'))return toast('اتسجل قبل كده: '+s.name+' ('+r.time+')',1);
+  if(viaScan&&r&&(r.status==='حاضر'||r.status==='متأخر'))return toast('اتسجل قبل كده: '+s.name+' ('+t12(r.time)+')',1);
   const c=sc(), t=nowT();
   const late=c&&$('date').value===today()&&mins(t)>mins(c.time)+LATE_MIN;
   setRec(s,{status:late?'متأخر':'حاضر',time:t,sentA:''});
-  toast((late?'متأخر: ':'حاضر: ')+s.name+' ('+t+')');
+  toast((late?'متأخر: ':'حاضر: ')+s.name+' ('+t12(t)+')');
 }
 
 function streak(s){const r=D.records.filter(x=>x.code===s.code&&x.status).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,2);return r.length===2&&r.every(x=>x.status==='غائب')}
 function render(){
   const sel=$('sess');
-  if(sel.options.length!==D.schedule.length){sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${esc(c.time)}</option>`).join('')}
+  if(sel.options.length!==D.schedule.length){sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${t12(c.time)}</option>`).join('')}
   if(!$('date').value)$('date').value=today();
   const c=sc(), q=$('q').value.trim().toLowerCase();
   const list=D.students.filter(s=>c&&s.grade===c.grade&&(!q||s.name.toLowerCase().includes(q)||String(s.code).includes(q)));
@@ -124,9 +125,9 @@ function render(){
     const b=(st,cl)=>`<button onclick="setRec(byCode('${s.code}'),{status:'${st}',time:'${st==='غائب'?'':nowT()}',sentA:''})" class="h-11 rounded-xl text-sm font-bold ${r.status===st?cl+' text-white':'bg-slate-100'}">${st}</button>`;
     return `<div class="bg-white rounded-2xl shadow-sm p-3 space-y-2">
     <div class="flex items-start justify-between gap-2"><div><div class="font-bold">${esc(s.name)}</div><div class="text-xs text-slate-500">كود ${s.code} - ${esc(s.group)}</div></div>
-      <button onclick="showQR('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 shrink-0">QR</button></div>
+      <div class="flex gap-1 shrink-0"><button onclick="showQR('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700">QR</button><button onclick="delStu('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-rose-50 text-rose-700">🗑 حذف</button></div></div>
     <div class="grid grid-cols-3 gap-2">${b('حاضر','bg-emerald-600')}${b('متأخر','bg-orange-500')}${b('غائب','bg-rose-600')}</div>
-    <div class="text-xs text-slate-500">${esc(r.time||'')} ${r.sentA?'✓ اتبعت الحضور':''} ${streak(s)?'<b class="text-rose-600">⚠️ غاب آخر حصتين</b>':''}</div>
+    <div class="text-xs text-slate-500">${t12(r.time)} ${r.sentA?'✓ اتبعت الحضور':''} ${streak(s)?'<b class="text-rose-600">⚠️ غاب آخر حصتين</b>':''}</div>
     <div class="grid grid-cols-2 gap-2"><select onchange="setRec(byCode('${s.code}'),{hw:this.value,sentA:''})" class="border rounded-xl px-2 h-11"><option value="">الواجب</option>${HW.map(h=>`<option ${r.hw===h?'selected':''}>${h}</option>`).join('')}</select>
       <div class="flex items-center gap-1"><input value="${esc(r.score||'')}" placeholder="الدرجة" inputmode="decimal" onchange="setRec(byCode('${s.code}'),{score:this.value,max:$('mx').value,sentB:''})" class="border rounded-xl px-2 h-11 w-full text-center"><span class="text-sm">/${esc(r.max||$('mx').value)}${r.sentB?' ✓':''}</span></div></div>
     <input value="${esc(r.note||'')}" placeholder="ملاحظة" onchange="setRec(byCode('${s.code}'),{note:this.value})" class="border rounded-xl px-3 h-10 w-full text-sm"></div>`}).join('')||'<p class="p-6 text-center text-slate-500">مفيش طلاب. اضغط ➕ طالب جديد أو المزيد ثم جلب الطلاب.</p>';
@@ -151,6 +152,15 @@ function openScan(){
 }
 function stopScan(){if(scanner){try{scanner.isScanning&&scanner.stop().catch(()=>{})}catch(e){}scanner=null}}
 
+function delStu(code){
+  const s=byCode(code);
+  modal(`<h3 class="font-extrabold text-rose-700">حذف الطالب؟</h3><p class="text-sm font-bold">${esc(s.name)} (كود ${s.code})</p><p class="text-xs text-slate-600">هيتحذف من الشيت نهائياً ومعاه كل سجل حضوره ودرجاته، ومش هيرجع تاني.</p><button onclick="doDel('${s.code}')" class="w-full bg-rose-600 text-white rounded-xl py-3 font-bold text-sm">أيوه، احذف نهائياً</button>`+CL);
+}
+async function doDel(code){
+  closeM(); toast('جاري الحذف...');
+  await sync('delete',{code});
+  if(byCode(code))toast('ماتحذفش — لازم يكون في نت، جرب تاني',1); else toast('تم حذف الطالب من الموقع والشيت');
+}
 const FORM='https://forms.gle/Ry3BL3giV4USPXny8';
 const CL='<button onclick="closeM()" class="bg-slate-200 rounded-xl px-5 py-2 font-bold text-sm w-full">إغلاق</button>';
 function msgMenu(){modal(`<h3 class="font-extrabold">إرسال رسائل لأولياء الأمور</h3><button onclick="openQ('A')" class="w-full bg-green-600 text-white rounded-xl py-3 font-bold text-sm">الحضور والواجب</button><button onclick="openQ('B')" class="w-full bg-amber-600 text-white rounded-xl py-3 font-bold text-sm">درجة الامتحان</button>`+CL)}
@@ -208,7 +218,7 @@ const head=s=>`مع حضرتك فريق الشيخ عاطف للعلوم الش�
 function msg(t,s){
   const r=rec(s)||{};
   if(t==='A')if(r.status==='غائب')return head(s)+'\n• الحضور: غائب';
-    return head(s)+`\n• الحضور: ${r.status} (حضر الساعة: ${r.time})\n• الواجب: ${r.hw||'—'}\nستصلكم درجة الامتحان قريباً إن شاء الله بالتوفيق.`;
+    return head(s)+`\n• الحضور: ${r.status} (حضر الساعة: ${t12(r.time)})\n• الواجب: ${r.hw||'—'}\nستصلكم درجة الامتحان قريباً إن شاء الله بالتوفيق.`;
   return head(s)+`\nدرجة الامتحان: ${r.score}/${r.max||$('mx').value}`;
 }
 function openQ(t){
