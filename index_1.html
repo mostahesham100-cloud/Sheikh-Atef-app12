@@ -65,8 +65,10 @@ let D=L('d')||{students:[],schedule:[],records:[]}, Q=L('q')||[], pw=localStorag
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const persist=()=>{localStorage.setItem('d',JSON.stringify(D));localStorage.setItem('q',JSON.stringify(Q))};
-const nowT=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const cairo=()=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+const nowT=()=>{const p=cairo();return p.hour+':'+p.minute};
+const today=()=>{const p=cairo();return p.year+'-'+p.month+'-'+p.day};
+
 const mins=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
 const sc=()=>D.schedule[$('sess').value]||null;
 
@@ -205,7 +207,8 @@ const ph=p=>{let c=String(p||'').replace(/\D/g,'');if(c.startsWith('0020'))c=c.s
 const head=s=>`مع حضرتك فريق الشيخ عاطف للعلوم الشرعية\nولي أمر الطالب/ة: ${s.name} (كود: ${s.code})\nالصف الدراسي: ${s.grade} - ${CENTER}\nتقرير متابعة الأسبوع:`;
 function msg(t,s){
   const r=rec(s)||{};
-  if(t==='A')return head(s)+`\n• الحضور: ${r.status==='غائب'?'غائب':r.status+' ('+r.time+')'}\n• الواجب: ${r.hw||'—'}\nستصلكم درجة الامتحان قريباً إن شاء الله بالتوفيق.`;
+  if(t==='A')if(r.status==='غائب')return head(s)+'\n• الحضور: غائب';
+    return head(s)+`\n• الحضور: ${r.status} (حضر الساعة: ${r.time})\n• الواجب: ${r.hw||'—'}\nستصلكم درجة الامتحان قريباً إن شاء الله بالتوفيق.`;
   return head(s)+`\nدرجة الامتحان: ${r.score}/${r.max||$('mx').value}`;
 }
 function openQ(t){
