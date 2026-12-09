@@ -40,7 +40,7 @@ input,select{font-size:16px}#pr{display:none}
     <div class="bg-white rounded-xl p-3">غائب<div id="n3" class="text-xl text-rose-700"></div></div>
   </div>
   <div class="flex gap-2">
-    <input id="q" oninput="render()" placeholder="🔍 بحث بالاسم أو الكود" class="flex-1 border rounded-xl px-3 py-2 bg-white text-sm">
+    <input id="q" oninput="render()" placeholder="🔍 بحث بالاسم أو الكود (اكتب: ناقص)" class="flex-1 border rounded-xl px-3 py-2 bg-white text-sm">
     <input id="mx" value="20" title="الدرجة النهائية" class="w-16 border rounded-xl px-2 text-center bg-white text-sm">
   </div>
   <div id="tb" class="space-y-2"></div>
@@ -118,16 +118,16 @@ function render(){
   if(sel.options.length!==D.schedule.length){sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${t12(c.time)}</option>`).join('')}
   if(!$('date').value)$('date').value=today();
   const c=sc(), q=$('q').value.trim().toLowerCase();
-  const list=D.students.filter(s=>c&&s.grade===c.grade&&(!q||s.name.toLowerCase().includes(q)||String(s.code).includes(q)));
+  const list=D.students.filter(s=>c&&s.grade===c.grade&&(!q||(q==='ناقص'?(!s.parentPhone||!s.studentPhone):(s.name.toLowerCase().includes(q)||String(s.code).includes(q)))));
   let p=0,a=0;
   $('tb').innerHTML=list.map(s=>{
     const r=rec(s)||{}; if(r.status==='حاضر'||r.status==='متأخر')p++; if(r.status==='غائب')a++;
     const b=(st,cl)=>`<button onclick="setRec(byCode('${s.code}'),{status:'${st}',time:'${st==='غائب'?'':nowT()}',sentA:''})" class="h-11 rounded-xl text-sm font-bold ${r.status===st?cl+' text-white':'bg-slate-100'}">${st}</button>`;
     return `<div class="bg-white rounded-2xl shadow-sm p-3 space-y-2">
     <div class="flex items-start justify-between gap-2"><div><div class="font-bold">${esc(s.name)}</div><div class="text-xs text-slate-500">كود ${s.code} - ${esc(s.group)}</div></div>
-      <div class="flex gap-1 shrink-0"><button onclick="showQR('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700">QR</button><button onclick="delStu('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-rose-50 text-rose-700">🗑 حذف</button></div></div>
+      <div class="flex gap-1 shrink-0"><button onclick="showQR('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700">QR</button><button onclick="editStu('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-slate-100">✏️</button><button onclick="delStu('${s.code}')" class="px-3 h-9 rounded-lg text-xs font-bold bg-rose-50 text-rose-700">🗑</button></div></div>
     <div class="grid grid-cols-3 gap-2">${b('حاضر','bg-emerald-600')}${b('متأخر','bg-orange-500')}${b('غائب','bg-rose-600')}</div>
-    <div class="text-xs text-slate-500">${t12(r.time)} ${r.sentA?'✓ اتبعت الحضور':''} ${streak(s)?'<b class="text-rose-600">⚠️ غاب آخر حصتين</b>':''}</div>
+    <div class="text-xs text-slate-500">${t12(r.time)} ${r.sentA?'✓ اتبعت الحضور':''} ${streak(s)?'<b class="text-rose-600">⚠️ غاب آخر حصتين</b>':''} ${!s.parentPhone?'<b class="text-orange-600">⚠️ ناقص رقم ولي الأمر</b>':''}</div>
     <div class="grid grid-cols-2 gap-2"><select onchange="setRec(byCode('${s.code}'),{hw:this.value,sentA:''})" class="border rounded-xl px-2 h-11"><option value="">الواجب</option>${HW.map(h=>`<option ${r.hw===h?'selected':''}>${h}</option>`).join('')}</select>
       <div class="flex items-center gap-1"><input value="${esc(r.score||'')}" placeholder="الدرجة" inputmode="decimal" onchange="setRec(byCode('${s.code}'),{score:this.value,max:$('mx').value,sentB:''})" class="border rounded-xl px-2 h-11 w-full text-center"><span class="text-sm">/${esc(r.max||$('mx').value)}${r.sentB?' ✓':''}</span></div></div>
     <input value="${esc(r.note||'')}" placeholder="ملاحظة" onchange="setRec(byCode('${s.code}'),{note:this.value})" class="border rounded-xl px-3 h-10 w-full text-sm"></div>`}).join('')||'<p class="p-6 text-center text-slate-500">مفيش طلاب. اضغط ➕ طالب جديد أو المزيد ثم جلب الطلاب.</p>';
@@ -164,10 +164,49 @@ async function doDel(code){
 const FORM='https://forms.gle/Ry3BL3giV4USPXny8';
 const CL='<button onclick="closeM()" class="bg-slate-200 rounded-xl px-5 py-2 font-bold text-sm w-full">إغلاق</button>';
 function msgMenu(){modal(`<h3 class="font-extrabold">إرسال رسائل لأولياء الأمور</h3><button onclick="openQ('A')" class="w-full bg-green-600 text-white rounded-xl py-3 font-bold text-sm">الحضور والواجب</button><button onclick="openQ('B')" class="w-full bg-amber-600 text-white rounded-xl py-3 font-bold text-sm">درجة الامتحان</button>`+CL)}
-function menu(){modal('<h3 class="font-extrabold">المزيد</h3>'+[["sync('sync');closeM()",'🔄 جلب طلاب جدد من الفورم'],['absentList()','🚫 قايمة الغايبين'],['report()','📊 تقرير شهري'],['printCards()','🖨️ طباعة كروت المجموعة']].map(([f,t])=>`<button onclick="${f}" class="w-full bg-slate-100 rounded-xl py-3 font-bold text-sm">${t}</button>`).join('')+CL)}
+function menu(){modal('<h3 class="font-extrabold">المزيد</h3>'+[["sync('sync');closeM()",'🔄 جلب طلاب جدد من الفورم'],['importStu()','📋 استيراد قايمة طلاب'],['absentList()','🚫 قايمة الغايبين'],['report()','📊 تقرير شهري'],['printCards()','🖨️ طباعة كروت المجموعة']].map(([f,t])=>`<button onclick="${f}" class="w-full bg-slate-100 rounded-xl py-3 font-bold text-sm">${t}</button>`).join('')+CL)}
+const GR=['أولى ثانوي','تانية ثانوي','تالتة ثانوي'];
+const dg=s=>String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const gsel=(v)=>`<select id="f_grade" class="border rounded-xl px-2 h-11 w-full">${GR.map(g=>`<option ${g===v?'selected':''}>${g}</option>`).join('')}</select>`;
+const inp=(id,ph,v,t)=>`<input id="${id}" type="${t||'text'}" placeholder="${ph}" value="${esc(v||'')}" class="border rounded-xl px-3 h-11 w-full">`;
+const stuForm=s=>'<div class="space-y-2">'+inp('f_name','اسم الطالب بالكامل *',s&&s.name)+gsel(s?s.grade:(sc()||{}).grade)+inp('f_group','المجموعة (اختياري)',s&&s.group)+inp('f_sp','رقم الطالب (اختياري)',s&&s.studentPhone,'tel')+inp('f_pp','رقم واتساب ولي الأمر (اختياري دلوقتي)',s&&s.parentPhone,'tel')+'</div>';
+const fv=()=>({name:$('f_name').value.trim(),grade:$('f_grade').value,group:$('f_group').value.trim(),studentPhone:dg($('f_sp').value).replace(/\s/g,''),parentPhone:dg($('f_pp').value).replace(/\s/g,'')});
+function parseList(t){
+  return dg(t).split('\n').map(l=>{
+    const m=l.match(/(?:\+?20|0020)?\s*0?1[0125](?:[\s-]*\d){8}/);
+    let phone=m?m[0].replace(/\D/g,''):'';if(phone.startsWith('0020'))phone=phone.slice(4);if(phone.startsWith('20')&&phone.length===12)phone=phone.slice(2);if(phone.length===10)phone='0'+phone;if(phone.length===12&&phone.startsWith('020'))phone=phone.slice(2);
+    const name=(m?l.replace(m[0],' '):l).replace(/^\s*\d+\s*[.\-)]\s*/,'').replace(/[\t,،;\-–|]+/g,' ').replace(/\s+/g,' ').trim();
+    return {name,parentPhone:phone};
+  }).filter(x=>x.name);
+}
 function addStu(){
-  modal(`<h3 class="font-extrabold">➕ إضافة طالب جديد</h3><p class="text-xs text-slate-600">خلي الطالب يمسح الكود ويملأ الاستمارة، وبعدها اضغط "تم التسجيل".</p><div id="fq" class="flex justify-center"></div><div id="nw" class="text-sm font-bold text-emerald-700"></div><button onclick="gotNew()" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3">تم التسجيل — هات الطالب وكوده</button>`+CL);
-  new QRCode($('fq'),{text:FORM,width:200,height:200});
+  modal(`<h3 class="font-extrabold">➕ إضافة طالب جديد</h3>${stuForm(null)}<button onclick="saveNew()" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3">حفظ الطالب</button>
+  <hr><p class="text-xs text-slate-600">أو خلي الطالب يسجل بنفسه: يمسح الكود ويملأ الاستمارة، وبعدها اضغط "تم التسجيل".</p><div id="fq" class="flex justify-center"></div><div id="nw" class="text-sm font-bold text-emerald-700"></div><button onclick="gotNew()" class="w-full bg-blue-600 text-white font-bold rounded-xl py-3">تم التسجيل — هات الطالب وكوده</button>`+CL);
+  new QRCode($('fq'),{text:FORM,width:180,height:180});
+}
+async function saveNew(){
+  const f=fv(); if(!f.name)return toast('اكتب اسم الطالب',1);
+  const n=D.students.length; await sync('addStudents',{students:[f]}); const a=D.students.slice(n);
+  if(a.length){closeM();toast('اتضاف '+a[0].name+' بكود '+a[0].code)}else toast('الطالب موجود قبل كده، أو لازم يكون في نت',1);
+}
+function editStu(code){
+  const s=byCode(code);
+  modal(`<h3 class="font-extrabold">✏️ تعديل بيانات (كود ${s.code})</h3>${stuForm(s)}<button onclick="doEdit('${s.code}')" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3">حفظ التعديل</button>`+CL);
+}
+async function doEdit(code){
+  const f=fv(); if(!f.name)return toast('الاسم مطلوب',1);
+  await sync('updateStudent',{code,fields:f}); const s=byCode(code);
+  if(s&&s.name===f.name&&s.grade===f.grade&&s.group===f.group&&s.studentPhone===f.studentPhone&&s.parentPhone===f.parentPhone){closeM();toast('تم حفظ التعديل')}else toast('ماتحفظش — لازم يكون في نت، جرب تاني',1);
+}
+function importStu(){
+  modal(`<h3 class="font-extrabold">📋 استيراد قايمة طلاب</h3><p class="text-xs text-slate-600">سطر لكل طالب: الاسم ورقم ولي الأمر (الرقم اختياري). تقدر تنسخها من إكسل مباشرة.</p>${gsel((sc()||{}).grade)}${inp('f_group','المجموعة (اختياري)')}<textarea id="f_list" rows="7" placeholder="أحمد محمود حسن 01012345678" class="border rounded-xl px-3 py-2 w-full text-sm"></textarea><div id="nw" class="text-sm font-bold text-emerald-700"></div><button onclick="doImport()" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3">استيراد</button>`+CL);
+}
+async function doImport(){
+  const l=parseList($('f_list').value); if(!l.length)return toast('الصق الأسماء الأول',1);
+  const g=$('f_grade').value,gr=$('f_group').value.trim(),n=D.students.length;
+  $('nw').textContent='جاري الاستيراد...';
+  await sync('addStudents',{students:l.map(x=>({...x,grade:g,group:gr}))}); const a=D.students.length-n;
+  $('nw').innerHTML=a>0?`✓ اتضاف ${a} من ${l.length} طالب`+(a<l.length?' (الباقي كان موجود قبل كده)':'')+'. الأكواد ظهرت في القايمة.':'<span class="text-rose-600">ماتضافش حد — لازم يكون في نت، أو الأسماء موجودة قبل كده</span>';
 }
 async function gotNew(){
   const n=D.students.length; $('nw').textContent='جاري التحميل...';
@@ -223,7 +262,7 @@ function msg(t,s){
 }
 function openQ(t){
   const c=sc(); if(!c)return toast('اختر الحصة أولاً',1);
-  const list=D.students.filter(s=>{if(s.grade!==c.grade)return false;const r=rec(s);return r&&(t==='A'?(r.status&&!r.sentA):(r.score&&!r.sentB))});
+  const list=D.students.filter(s=>{if(s.grade!==c.grade||!s.parentPhone)return false;const r=rec(s);return r&&(t==='A'?(r.status&&!r.sentA):(r.score&&!r.sentB))});
   if(!list.length)return toast('مفيش رسائل جاهزة للإرسال',1);
   qs={t,list,i:0}; showQ();
 }
