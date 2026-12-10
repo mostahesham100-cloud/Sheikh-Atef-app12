@@ -113,6 +113,11 @@ function mark(code,viaScan){
 }
 
 function streak(s){const r=D.records.filter(x=>x.code===s.code&&x.status).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,2);return r.length===2&&r.every(x=>x.status==='غائب')}
+const inSess=(s,c)=>{
+  if(!c||s.grade!==c.grade)return false;
+  const g=String(c.groups||'').split(/[،,]/).map(x=>x.trim()).filter(Boolean), mine=g.length?g:[c.group];
+  return mine.includes(s.group)||!D.schedule.some(x=>x.group===s.group); // اللي مالوش مجموعة معروفة بيظهر في كل حصص صفه
+};
 const mxKey=()=>'mx|'+$('date').value+'|'+((sc()||{}).group);
 function setMax(v){
   const n=parseFloat(dg(v));
@@ -129,7 +134,7 @@ function render(){
   if(!$('date').value)$('date').value=today();
   const c=sc(), q=$('q').value.trim().toLowerCase();
   if(c&&document.activeElement!==$('mx')){const sr=D.records.find(r=>r.date===$('date').value&&r.session===c.group&&r.max);$('mx').value=(sr&&sr.max)||localStorage.getItem(mxKey())||localStorage.getItem('mxLast')||'20'}
-  const list=D.students.filter(s=>c&&s.grade===c.grade&&(!q||(q==='ناقص'?(!s.parentPhone||!s.studentPhone):(s.name.toLowerCase().includes(q)||String(s.code).includes(q)))));
+  const list=D.students.filter(s=>c&&inSess(s,c)&&(!q||(q==='ناقص'?(!s.parentPhone||!s.studentPhone):(s.name.toLowerCase().includes(q)||String(s.code).includes(q)))));
   let p=0,a=0;
   $('tb').innerHTML=list.map(s=>{
     const r=rec(s)||{}; if(r.status==='حاضر'||r.status==='متأخر')p++; if(r.status==='غائب')a++;
@@ -236,7 +241,7 @@ function dlCard(code){
 }
 function printCards(){
   const c=sc(); if(!c)return; closeM(); const p=$('pr'); p.innerHTML='';
-  D.students.filter(s=>s.grade===c.grade).forEach(s=>{
+  D.students.filter(s=>inSess(s,c)).forEach(s=>{
     const d=document.createElement('div');d.className='card';d.innerHTML=`<b>${esc(s.name)}</b><br><small>${esc(s.grade)}</small>`;
     const q=document.createElement('div');q.style.cssText='display:flex;justify-content:center;margin:6px 0';d.appendChild(q);
     new QRCode(q,{text:String(s.code),width:110,height:110});d.insertAdjacentHTML('beforeend',`<h2 style="font-weight:800">${s.code}</h2>`);p.appendChild(d);
@@ -245,16 +250,16 @@ function printCards(){
 }
 function absentList(){
   const c=sc(); if(!c)return;
-  const l=D.students.filter(s=>s.grade===c.grade&&!['حاضر','متأخر'].includes((rec(s)||{}).status));
+  const l=D.students.filter(s=>inSess(s,c)&&!['حاضر','متأخر'].includes((rec(s)||{}).status));
   modal(`<h3 class="font-extrabold">🚫 الغايبين (${l.length})</h3><div class="max-h-[50vh] overflow-y-auto text-right space-y-1.5">`+(l.map(s=>`<div class="bg-slate-50 rounded-xl p-2 text-sm flex items-center justify-between gap-2"><div><b>${esc(s.name)}</b> (${s.code})${streak(s)?'<div class="text-xs text-rose-600 font-bold">⚠️ غاب آخر حصتين</div>':''}</div><a href="tel:${esc(s.parentPhone)}" class="text-xs bg-blue-600 text-white rounded-lg px-3 py-2 shrink-0">اتصال بولي الأمر</a></div>`).join('')||'<p class="text-center text-slate-500">الكل حاضر 🎉</p>')+`</div><button onclick="allAbsent()" class="w-full bg-rose-600 text-white rounded-xl py-3 font-bold text-sm">سجّل اللي ما اتسجلوش غياب</button>`+CL);
 }
 function allAbsent(){
-  const c=sc(); D.students.filter(s=>s.grade===c.grade&&!(rec(s)||{}).status).forEach(s=>setRec(s,{status:'غائب',time:'',sentA:''}));
+  const c=sc(); D.students.filter(s=>inSess(s,c)&&!(rec(s)||{}).status).forEach(s=>setRec(s,{status:'غائب',time:'',sentA:''}));
   closeM(); toast('اتسجل الغياب');
 }
 function report(){
   const c=sc(); if(!c)return; const m=($('date').value||today()).slice(0,7);
-  const L=D.students.filter(s=>s.grade===c.grade),codes=new Set(L.map(s=>s.code));
+  const L=D.students.filter(s=>inSess(s,c)),codes=new Set(L.map(s=>s.code));
   const rs=D.records.filter(r=>r.date.startsWith(m)&&codes.has(r.code)&&r.status), tot=new Set(rs.map(r=>r.date+r.session)).size;
   modal(`<h3 class="font-extrabold">📊 تقرير ${m} - ${esc(c.grade)}</h3><p class="text-xs">عدد الحصص: ${tot}</p><div class="max-h-[55vh] overflow-y-auto text-right text-xs space-y-1">`+L.map(s=>{
     const a=rs.filter(r=>r.code===s.code),p=a.filter(r=>r.status!=='غائب').length,lt=a.filter(r=>r.status==='متأخر').length;
@@ -273,7 +278,7 @@ function msg(t,s){
 }
 function openQ(t){
   const c=sc(); if(!c)return toast('اختر الحصة أولاً',1);
-  const list=D.students.filter(s=>{if(s.grade!==c.grade||!s.parentPhone)return false;const r=rec(s);return r&&(t==='A'?(r.status&&!r.sentA):(r.score&&!r.sentB))});
+  const list=D.students.filter(s=>{if(!inSess(s,c)||!s.parentPhone)return false;const r=rec(s);return r&&(t==='A'?(r.status&&!r.sentA):(r.score&&!r.sentB))});
   if(!list.length)return toast('مفيش رسائل جاهزة للإرسال',1);
   qs={t,list,i:0}; showQ();
 }
