@@ -113,6 +113,12 @@ function mark(code,viaScan){
 }
 
 function streak(s){const r=D.records.filter(x=>x.code===s.code&&x.status).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,2);return r.length===2&&r.every(x=>x.status==='غائب')}
+function normTime(t){
+  const s=dg(String(t||'')),m=s.match(/(\d{1,2}):(\d{2})/); if(!m)return String(t||'');
+  let H=+m[1];const pm=/م|pm/i.test(s.replace(m[0],'')),am=/ص|am/i.test(s.replace(m[0],''));
+  if(pm&&H<12)H+=12; else if(am&&H===12)H=0; else if(!pm&&!am&&H>=1&&H<=8)H+=12;
+  return String(H).padStart(2,'0')+':'+m[2];
+}
 const inSess=(s,c)=>{
   if(!c||s.grade!==c.grade)return false;
   const g=String(c.groups||'').split(/[،,]/).map(x=>x.trim()).filter(Boolean), mine=g.length?g:[c.group];
@@ -130,7 +136,9 @@ function setMax(v){
 }
 function render(){
   const sel=$('sess');
-  if(sel.options.length!==D.schedule.length){sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${t12(c.time)}</option>`).join('')}
+  D.schedule.forEach(c=>{c.time=normTime(c.time)});
+  const sig=D.schedule.map(c=>c.group+c.day+c.time).join('|');
+  if(sel.dataset.sig!==sig){const cur=sel.value;sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${t12(c.time)}</option>`).join('');sel.dataset.sig=sig;if(cur&&cur<D.schedule.length)sel.value=cur}
   if(!$('date').value)$('date').value=today();
   const c=sc(), q=$('q').value.trim().toLowerCase();
   if(c&&document.activeElement!==$('mx')){const sr=D.records.find(r=>r.date===$('date').value&&r.session===c.group&&r.max);$('mx').value=(sr&&sr.max)||localStorage.getItem(mxKey())||localStorage.getItem('mxLast')||'20'}
