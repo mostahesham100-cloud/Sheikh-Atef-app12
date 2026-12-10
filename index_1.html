@@ -41,7 +41,7 @@ input,select{font-size:16px}#pr{display:none}
   </div>
   <div class="flex gap-2">
     <input id="q" oninput="render()" placeholder="🔍 بحث بالاسم أو الكود (اكتب: ناقص)" class="flex-1 border rounded-xl px-3 py-2 bg-white text-sm">
-    <input id="mx" value="20" title="الدرجة النهائية" class="w-16 border rounded-xl px-2 text-center bg-white text-sm">
+    <label class="flex items-center gap-1 text-xs font-bold bg-white border rounded-xl px-2 shrink-0">الدرجة العظمى<input id="mx" type="number" inputmode="decimal" min="1" value="20" onchange="setMax(this.value)" class="w-14 h-10 text-center"></label>
   </div>
   <div id="tb" class="space-y-2"></div>
 </main>
@@ -113,11 +113,22 @@ function mark(code,viaScan){
 }
 
 function streak(s){const r=D.records.filter(x=>x.code===s.code&&x.status).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,2);return r.length===2&&r.every(x=>x.status==='غائب')}
+const mxKey=()=>'mx|'+$('date').value+'|'+((sc()||{}).group);
+function setMax(v){
+  const n=parseFloat(dg(v));
+  if(!(n>0)){toast('اكتب رقم أكبر من صفر',1);return render()}
+  const c=sc(); if(!c)return;
+  localStorage.setItem(mxKey(),n); localStorage.setItem('mxLast',n);
+  const date=$('date').value, rs=D.records.filter(r=>r.date===date&&r.session===c.group&&r.score!==''&&r.score!==undefined&&String(r.max)!==String(n));
+  rs.forEach(r=>{const s=byCode(r.code);if(s)setRec(s,{max:String(n)})});
+  render(); toast('الدرجة العظمى بقت '+n+(rs.length?' وتعدلت لـ '+rs.length+' طالب':''));
+}
 function render(){
   const sel=$('sess');
   if(sel.options.length!==D.schedule.length){sel.innerHTML=D.schedule.map((c,i)=>`<option value="${i}">${esc(c.group)} — ${esc(c.day)} ${t12(c.time)}</option>`).join('')}
   if(!$('date').value)$('date').value=today();
   const c=sc(), q=$('q').value.trim().toLowerCase();
+  if(c&&document.activeElement!==$('mx')){const sr=D.records.find(r=>r.date===$('date').value&&r.session===c.group&&r.max);$('mx').value=(sr&&sr.max)||localStorage.getItem(mxKey())||localStorage.getItem('mxLast')||'20'}
   const list=D.students.filter(s=>c&&s.grade===c.grade&&(!q||(q==='ناقص'?(!s.parentPhone||!s.studentPhone):(s.name.toLowerCase().includes(q)||String(s.code).includes(q)))));
   let p=0,a=0;
   $('tb').innerHTML=list.map(s=>{
